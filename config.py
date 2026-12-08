@@ -26,12 +26,12 @@ PROXY_USERNAME: Optional[str] = os.getenv("PROXY_USERNAME")
 PROXY_PASSWORD: Optional[str] = os.getenv("PROXY_PASSWORD")
 
 ENABLE_RANDOM_DELAY: bool = True
-MIN_DELAY: float = 0.3
-MAX_DELAY: float = 1.0
+MIN_DELAY: float = 0.8
+MAX_DELAY: float = 2.0
 DEFAULT_DELAY: float = 0.4
 
-BATCH_SIZE: int = 100
-BATCH_COOLDOWN_SECONDS: float = 0.0
+BATCH_SIZE: int = 40
+BATCH_COOLDOWN_SECONDS: float = 25.0
 
 MAX_CAPTION_LENGTH: int = 1024
 SPLIT_LONG_CAPTION: bool = True
@@ -60,7 +60,7 @@ DRY_RUN: bool = False
 SOURCE_TOPIC_ID: Optional[int] = None
 DESTINATION_TOPIC_ID: Optional[int] = None
 
-SYNC_PINNED_MESSAGES: bool = False
+SYNC_PINNED_MESSAGES: bool = True
 
 LOG_LEVEL: Literal["INFO", "WARNING", "ERROR", "DEBUG"] = "INFO"
 AUTO_RESUME: bool = False

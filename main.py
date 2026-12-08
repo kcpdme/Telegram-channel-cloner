@@ -122,6 +122,16 @@ async def async_main() -> None:
                 use_resume = False
 
     if not use_resume:
+        if saved_session:
+            import os
+            import shutil
+            os.makedirs("checkpoints", exist_ok=True)
+            archived = os.path.join("checkpoints", f"{saved_session.source_id}.json")
+            try:
+                shutil.copy(config.PROGRESS_FILE, archived)
+                console.print(f"[yellow]Previous checkpoint copied to {archived} before a new chat.[/yellow]")
+            except Exception as exc:
+                console.print(f"[red]Could not archive the previous checkpoint: {exc}[/red]")
         clear_progress()
         cached_dialogs = await fetch_cached_dialogs(client)
         source_dialog = await search_dialogs(client, cached_dialogs, "Search source channel: ")
@@ -145,8 +155,9 @@ async def async_main() -> None:
             initial_copied=initial_copied_count
         )
 
-        clear_progress()
+        # Keep progress.json so the next resume copies only newer messages.
         console.print("\n[bold green]Cloning completed successfully.[/bold green]")
+        console.print("[green]Checkpoint kept in progress.json. Resume next time to copy only new messages.[/green]")
 
     except (KeyboardInterrupt, SystemExit):
         console.print("\n[bold yellow]Operation stopped. Progress saved.[/bold yellow]")

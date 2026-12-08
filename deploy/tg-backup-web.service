@@ -1,0 +1,18 @@
+[Unit]
+Description=Telegram backup web
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/Telegram-channel-cloner
+Environment=CLONER_QUIET=1
+Environment=WEB_PASSWORD_FILE=/home/ubuntu/Telegram-channel-cloner/.web_password
+ExecStart=/home/ubuntu/Telegram-channel-cloner/.venv/bin/uvicorn webapp.server:app --host 0.0.0.0 --port 8787
+Restart=on-failure
+RestartSec=3
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Install]
+WantedBy=multi-user.target

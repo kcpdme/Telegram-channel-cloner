@@ -52,3 +52,11 @@ failed_messages.json
 Thumbs.db
 Demos/*.jpg
 temp_downloads/
+
+# Web backup runtime
+.web_password
+web_state.json
+web_job.json
+web_request.json
+web_stop
+checkpoints/

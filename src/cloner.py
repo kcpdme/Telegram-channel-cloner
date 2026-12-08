@@ -1,4 +1,5 @@
 import asyncio
+import os
 import time
 from typing import List, Dict, Optional
 from telethon import TelegramClient
@@ -20,6 +21,19 @@ from src.media import is_album_element, determine_media_attributes
 from src.sender import send_file_safe, pin_message_safe
 
 logger = get_logger()
+
+def _live(renderable):
+    """Skip the terminal dashboard when the web app is driving the copy."""
+    if os.environ.get("CLONER_QUIET") == "1":
+        class _Quiet:
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+        return _Quiet()
+    return Live(renderable, refresh_per_second=4)
+
+
 console = Console()
 
 def generate_progress_table(
@@ -50,26 +64,29 @@ def generate_progress_table(
     return table
 
 async def get_total_messages_count(client: TelegramClient, source_id: int) -> int:
+    """Ask Telegram for a count. Never walk the whole chat just to number it."""
     try:
         kwargs = {}
         if config.SOURCE_TOPIC_ID:
-            kwargs['reply_to'] = config.SOURCE_TOPIC_ID
-        res = await client.get_messages(source_id, limit=0, **kwargs)
-        if res and hasattr(res, 'total') and res.total is not None:
-            return res.total
-    except Exception as e:
-        logger.warning(f"Fast total calculation failed: {e}. Falling back to iteration.")
+            kwargs["reply_to"] = config.SOURCE_TOPIC_ID
+        res = await asyncio.wait_for(
+            client.get_messages(source_id, limit=0, **kwargs),
+            timeout=30,
+        )
+        total = getattr(res, "total", None)
+        if total is not None:
+            return int(total)
+        logger.warning("Message total was missing. Copy will continue without a total.")
+    except Exception as exc:
+        logger.warning("Message total unavailable: %s. Copy will continue without a total.", exc)
+        if isinstance(exc, TimeoutError):
+            try:
+                await client.disconnect()
+            except Exception:
+                pass
+            await client.connect()
+    return 0
 
-    count = 0
-    try:
-        iter_kwargs = {}
-        if config.SOURCE_TOPIC_ID:
-            iter_kwargs['reply_to'] = config.SOURCE_TOPIC_ID
-        async for _ in client.iter_messages(source_id, **iter_kwargs):
-            count += 1
-    except Exception as ex:
-        logger.error(f"Iterative counting error: {ex}")
-    return count
 
 async def execute_cloning(
     client: TelegramClient, source_id: int, destination_id: int, 
@@ -189,7 +206,7 @@ async def execute_cloning(
 
     CHUNK_SIZE = 50
 
-    with Live(grid_layout, refresh_per_second=4):
+    with _live(grid_layout):
         while True:
             # Batch cooldown pause check
             if config.BATCH_SIZE > 0 and config.BATCH_COOLDOWN_SECONDS > 0 and batch_counter >= config.BATCH_SIZE:
@@ -328,7 +345,7 @@ async def execute_retry_failed_messages(
         0, total_failed, 0.0, 0.0, 0.0, status_msg
     ), title="Retry Engine", border_style="magenta"))
 
-    with Live(grid_layout, refresh_per_second=4):
+    with _live(grid_layout):
         # Process in batches of IDs
         BATCH_FETCH_SIZE = 20
         for i in range(0, total_failed, BATCH_FETCH_SIZE):

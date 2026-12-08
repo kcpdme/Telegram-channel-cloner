@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Telegram backup</title>
+<style>
+  :root {
+    --bg: #f3f0e8;
+    --ink: #1c1915;
+    --muted: #6d655c;
+    --line: #ddd6c8;
+    --card: #fffdf8;
+    --accent: #9a3f12;
+    --accent-ink: #fffaf6;
+    --good: #1f6b45;
+    --bad: #9f2d2d;
+    --pick: #f3e6d4;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.45 "Segoe UI", sans-serif;
+  }
+  button, input { font: inherit; color: inherit; }
+  header, main { width: min(1080px, calc(100% - 32px)); margin: 0 auto; }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: end;
+    gap: 16px;
+    padding: 28px 0 8px;
+  }
+  h1 { font-size: 28px; line-height: 1.1; margin: 0; font-weight: 650; }
+  .sub { margin: 6px 0 0; color: var(--muted); }
+  .ghost, .primary, .stop {
+    border-radius: 8px;
+    padding: 8px 14px;
+    cursor: pointer;
+  }
+  .ghost { background: transparent; border: 1px solid var(--line); }
+  .primary { background: var(--accent); color: var(--accent-ink); border: 0; }
+  .primary:disabled, .stop:disabled { opacity: 0.45; cursor: not-allowed; }
+  .stop { background: transparent; border: 1px solid var(--bad); color: var(--bad); }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px;
+  }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 18px; }
+  label.field { display: block; font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+  input[type="search"], input[type="password"] {
+    width: 100%;
+    border: 1px solid var(--line);
+    background: #fff;
+    border-radius: 8px;
+    padding: 8px 10px;
+  }
+  .list { height: 320px; overflow: auto; margin: 8px 0 0; padding: 0; list-style: none; }
+  .list button {
+    width: 100%;
+    text-align: left;
+    border: 0;
+    background: transparent;
+    border-radius: 8px;
+    padding: 8px;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .list button strong { font-weight: 600; }
+  .list button.on { background: var(--pick); }
+  .kind { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .topics, .run { margin-top: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; }
+  .topic-list { margin: 12px 0 0; padding: 0; list-style: none; max-height: 280px; overflow: auto; }
+  .topic-list li { padding: 4px 0; }
+  .topic-list label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+  .links { margin-left: auto; display: flex; gap: 10px; }
+  .links button { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; }
+  #progress { margin-top: 12px; }
+  #log { margin: 8px 0 0; padding-left: 18px; color: var(--muted); max-height: 160px; overflow: auto; }
+  .banner { margin-top: 12px; color: var(--bad); }
+  .ok { color: var(--good); }
+  #login-card { max-width: 420px; margin: 12vh auto; }
+  .hint { color: var(--muted); margin: 8px 0 0; }
+  @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } .list { height: 240px; } }
+</style>
+</head>
+<body>
+  <section id="login-card" class="card">
+    <h1>Telegram backup</h1>
+    <p class="sub">Sign in to choose a chat and copy it.</p>
+    <form id="login-form">
+      <label class="field" for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <p id="login-error" class="banner"></p>
+      <button class="primary" type="submit">Sign in</button>
+    </form>
+  </section>
+
+  <div id="app" hidden>
+    <header>
+      <div>
+        <h1>Telegram backup</h1>
+        <p class="sub" id="who">Signed in on this server.</p>
+      </div>
+      <button class="ghost" id="logout" type="button">Log out</button>
+    </header>
+    <main>
+      <p id="banner" class="banner"></p>
+      <div class="grid">
+        <section class="card">
+          <label class="field" for="source-q">Source</label>
+          <input id="source-q" type="search" placeholder="Search channels and groups">
+          <ul class="list" id="source-list"></ul>
+        </section>
+        <section class="card">
+          <label class="field" for="dest-q">Destination</label>
+          <input id="dest-q" type="search" placeholder="Where the copy should go">
+          <ul class="list" id="dest-list"></ul>
+        </section>
+      </div>
+
+      <section class="card topics">
+        <div class="row">
+          <label><input id="use-topics" type="checkbox"> Split by topic</label>
+          <span class="links">
+            <button type="button" id="all-topics">Select all</button>
+            <button type="button" id="no-topics">Select none</button>
+            <button type="button" id="reload">Reload chats</button>
+          </span>
+        </div>
+        <p class="hint" id="topic-hint">Off copies the whole chat. On lets you check topics by name. Each one is copied into a destination topic with the same name. A missing topic is created.</p>
+        <input id="topic-q" type="search" placeholder="Filter topic names" hidden>
+        <ul class="topic-list" id="topic-list"></ul>
+      </section>
+
+      <section class="card run">
+        <div class="row">
+          <button class="primary" id="start" type="button" disabled>Start copy</button>
+          <button class="stop" id="stop" type="button" hidden>Stop</button>
+          <label><input id="start-over" type="checkbox"> Start over</label>
+        </div>
+        <p class="hint" id="resume-hint"></p>
+        <p class="hint">The copy runs in tmux on the server. Closing this page or SSH does not stop it. Come back to this address to see progress. Stop keeps the last saved message.</p>
+        <div id="progress"></div>
+        <ol id="log"></ol>
+      </section>
+    </main>
+  </div>
+<script>
+const $ = (id) => document.getElementById(id);
+let chats = [];
+let sourceId = "";
+let destId = "";
+let topics = [];
+let picked = new Set();
+let pollTimer = 0;
+
+function textOf(value) {
+  return value == null ? "" : String(value);
+}
+
+async function api(path, options) {
+  const response = await fetch(path, {
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    ...options,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 401 && path !== "/api/login") {
+    showLogin();
+    throw new Error("Sign in first");
+  }
+  if (!response.ok) throw new Error(data.detail || "Request failed");
+  return data;
+}
+
+function showLogin() {
+  $("app").hidden = true;
+  $("login-card").hidden = false;
+}
+
+function kindLabel(chat) {
+  if (chat.kind === "saved") return "saved";
+  if (chat.forum) return "group with topics";
+  return chat.kind;
+}
+
+function renderList(listId, query, selected) {
+  const needle = query.trim().toLowerCase();
+  const list = $(listId);
+  list.replaceChildren();
+  const rows = chats.filter((chat) => {
+    const hay = (chat.title + " " + (chat.username || "")).toLowerCase();
+    return !needle || hay.includes(needle);
+  }).slice(0, 200);
+  if (!rows.length) {
+    const empty = document.createElement("li");
+    empty.textContent = chats.length ? "No matches." : "Loading chats…";
+    list.appendChild(empty);
+    return;
+  }
+  for (const chat of rows) {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    if (chat.id === selected) button.className = "on";
+    const name = document.createElement("strong");
+    name.textContent = chat.title;
+    const meta = document.createElement("span");
+    meta.className = "kind";
+    meta.textContent = kindLabel(chat) + (chat.username ? "  @" + chat.username : "");
+    button.append(name, meta);
+    button.addEventListener("click", () => {
+      if (listId === "source-list") sourceId = chat.id;
+      else destId = chat.id;
+      renderLists();
+      onPick();
+    });
+    item.appendChild(button);
+    list.appendChild(item);
+  }
+}
+
+function renderLists() {
+  renderList("source-list", $("source-q").value, sourceId);
+  renderList("dest-list", $("dest-q").value, destId);
+}
+
+function selectedTopics() {
+  return [...picked];
+}
+
+function renderTopics() {
+  const needle = $("topic-q").value.trim().toLowerCase();
+  const list = $("topic-list");
+  list.replaceChildren();
+  const rows = topics.filter((topic) => !needle || topic.title.toLowerCase().includes(needle));
+  if (!rows.length) {
+    const empty = document.createElement("li");
+    empty.textContent = topics.length ? "No topic names match." : "";
+    list.appendChild(empty);
+    return;
+  }
+  for (const topic of rows) {
+    const item = document.createElement("li");
+    const label = document.createElement("label");
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = picked.has(topic.id);
+    box.addEventListener("change", () => {
+      if (box.checked) picked.add(topic.id);
+      else picked.delete(topic.id);
+      updateStart();
+    });
+    label.append(box, document.createTextNode(topic.title + (topic.closed ? " (closed)" : "")));
+    item.appendChild(label);
+    list.appendChild(item);
+  }
+}
+
+function updateStart() {
+  const useTopics = $("use-topics").checked;
+  const dest = chats.find((chat) => chat.id === destId);
+  const topicBlocked = useTopics && dest && dest.kind !== "group";
+  const ready = sourceId && destId && sourceId !== destId && !topicBlocked && (!useTopics || selectedTopics().length);
+  $("start").disabled = !ready;
+  const count = selectedTopics().length;
+  $("start").textContent = useTopics ? (count ? "Copy " + count + " topic" + (count === 1 ? "" : "s") : "Copy topics") : "Start copy";
+  if (topicBlocked) {
+    $("banner").textContent = "Topic split needs a group as the destination. The chat you picked is a " + dest.kind + ".";
+  }
+}
+
+async function onPick() {
+  $("banner").textContent = "";
+  const source = chats.find((chat) => chat.id === sourceId);
+  const useTopics = $("use-topics");
+  if (!source || !source.forum) {
+    useTopics.checked = false;
+    useTopics.disabled = !source;
+    $("topic-hint").textContent = source
+      ? "This chat has no topics. The copy sends the whole chat."
+      : "Off copies the whole chat. On lets you check topics by name.";
+    $("topic-q").hidden = true;
+    $("topic-list").replaceChildren();
+  } else {
+    useTopics.disabled = false;
+    if (useTopics.checked) await loadTopics();
+    else {
+      $("topic-hint").textContent = "This chat has topics. Turn on split by topic and check the names you want. The destination gets the same names.";
+      $("topic-q").hidden = true;
+      $("topic-list").replaceChildren();
+    }
+  }
+  await loadCheckpoint();
+  updateStart();
+}
+
+async function loadTopics() {
+  $("topic-hint").textContent = "Loading topic names…";
+  $("topic-list").replaceChildren();
+  const data = await api("/api/topics?chat_id=" + encodeURIComponent(sourceId));
+  topics = data.topics || [];
+  picked = new Set();
+  if (!data.forum || !topics.length) {
+    $("topic-hint").textContent = "This chat has no topics. Turn split off to copy the whole chat.";
+    $("topic-q").hidden = true;
+    $("use-topics").checked = false;
+    return;
+  }
+  $("topic-q").hidden = false;
+  $("topic-hint").textContent = "Check the topic names to copy. The destination group gets a topic with the same name. If that name is missing, it is created.";
+  renderTopics();
+  updateStart();
+}
+
+async function loadCheckpoint() {
+  const hint = $("resume-hint");
+  if (!sourceId || !destId) {
+    hint.textContent = "";
+    return;
+  }
+  if (sourceId === destId) {
+    hint.textContent = "Pick two different chats.";
+    return;
+  }
+  const data = await api("/api/checkpoint?source_id=" + encodeURIComponent(sourceId) + "&dest_id=" + encodeURIComponent(destId));
+  const bits = [];
+  if (!$("use-topics").checked && data.plain && !data.plain.done && (data.plain.copied || data.plain.last_id)) {
+    bits.push("This pair already saved message " + data.plain.last_id + " (" + data.plain.copied + " copied). Leave start-over off to continue.");
+  }
+  if ((data.done || []).length) bits.push(data.done.length + " topic" + (data.done.length === 1 ? "" : "s") + " already finished and will be skipped.");
+  if ((data.partial || []).length) bits.push(data.partial.length + " topic" + (data.partial.length === 1 ? "" : "s") + " will continue from the last saved message.");
+  hint.textContent = bits.join(" ");
+}
+
+function renderJob(job) {
+  const running = job.running;
+  $("stop").hidden = !running;
+  $("start").hidden = running;
+  const box = $("progress");
+  box.replaceChildren();
+  if (job.status === "idle") return;
+  const line = document.createElement("p");
+  line.className = job.status === "error" ? "banner" : (job.status === "done" ? "ok" : "");
+  const where = [job.source_title, job.dest_title].filter(Boolean).join(" → ");
+  const topic = job.topic_title ? ("Topic " + job.topic_index + " of " + job.topic_total + ": " + job.topic_title + ". ") : "";
+  const count = job.copied ? (job.copied + " copied. Last message " + job.last_id + ". ") : "";
+  line.textContent = (where ? where + ". " : "") + topic + count + textOf(job.message);
+  box.appendChild(line);
+  const log = $("log");
+  log.replaceChildren();
+  for (const entry of job.log || []) {
+    const item = document.createElement("li");
+    item.textContent = entry;
+    log.appendChild(item);
+  }
+}
+
+async function refreshJob() {
+  try {
+    const job = await api("/api/job");
+    renderJob(job);
+    if (!job.running && pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = 0;
+      $("start").hidden = false;
+      updateStart();
+    }
+  } catch (error) {
+    if (textOf(error.message) !== "Sign in first") $("banner").textContent = error.message;
+  }
+}
+
+async function boot() {
+  const who = await api("/api/me");
+  $("login-card").hidden = true;
+  $("app").hidden = false;
+  $("who").textContent = "Posts as " + who.name + (who.username ? " (@" + who.username + ")" : "") + ".";
+  $("banner").textContent = "Loading chats…";
+  const data = await api("/api/chats");
+  chats = data.chats || [];
+  $("banner").textContent = "";
+  renderLists();
+  await refreshJob();
+  if (!pollTimer) pollTimer = setInterval(refreshJob, 2000);
+}
+
+$("login-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  $("login-error").textContent = "";
+  try {
+    await api("/api/login", { method: "POST", body: JSON.stringify({ password: $("password").value }) });
+    await boot();
+  } catch (error) {
+    $("login-error").textContent = error.message;
+  }
+});
+
+$("logout").addEventListener("click", async () => {
+  await api("/api/logout", { method: "POST", body: "{}" });
+  showLogin();
+});
+
+$("source-q").addEventListener("input", renderLists);
+$("dest-q").addEventListener("input", renderLists);
+$("use-topics").addEventListener("change", () => onPick().catch((error) => { $("banner").textContent = error.message; }));
+$("topic-q").addEventListener("input", renderTopics);
+$("all-topics").addEventListener("click", () => {
+  topics.forEach((topic) => picked.add(topic.id));
+  renderTopics();
+  updateStart();
+});
+$("no-topics").addEventListener("click", () => {
+  picked.clear();
+  renderTopics();
+  updateStart();
+});
+$("reload").addEventListener("click", async () => {
+  $("banner").textContent = "Reloading chats…";
+  try {
+    const data = await api("/api/chats?refresh=true");
+    chats = data.chats || [];
+    $("banner").textContent = "";
+    renderLists();
+    await onPick();
+  } catch (error) {
+    $("banner").textContent = error.message;
+  }
+});
+$("start-over").addEventListener("change", () => {
+  const hint = $("resume-hint");
+  if ($("start-over").checked) hint.textContent = "Start over posts the history again. Messages already in the destination stay, so copies can appear twice.";
+});
+$("start").addEventListener("click", async () => {
+  $("banner").textContent = "";
+  $("start").disabled = true;
+  try {
+    const job = await api("/api/job", {
+      method: "POST",
+      body: JSON.stringify({
+        source_id: sourceId,
+        dest_id: destId,
+        use_topics: $("use-topics").checked,
+        topic_ids: $("use-topics").checked ? selectedTopics() : [],
+        start_over: $("start-over").checked,
+      }),
+    });
+    renderJob(job);
+    if (!pollTimer) pollTimer = setInterval(refreshJob, 2000);
+  } catch (error) {
+    $("banner").textContent = error.message;
+    updateStart();
+  }
+});
+$("stop").addEventListener("click", async () => {
+  $("stop").disabled = true;
+  try {
+    renderJob(await api("/api/job/stop", { method: "POST", body: "{}" }));
+  } catch (error) {
+    $("banner").textContent = error.message;
+  } finally {
+    $("stop").disabled = false;
+  }
+});
+
+boot().catch((error) => {
+  if ($("app").hidden) showLogin();
+  else $("banner").textContent = error.message;
+});
+</script>
+</body>
+</html>

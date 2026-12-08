@@ -1,0 +1,54 @@
+Backup your own Telegram channel or group
+==========================================
+
+This copies messages from a chat you can already read into a destination chat
+where your account can post. Run one source at a time.
+
+Before the first copy
+---------------------
+1. In Telegram, create a private channel or group for the backup.
+2. Make the account you log in with an admin that can post messages.
+3. Join the source channel or group with that same account.
+
+Start a copy
+------------
+ssh ustelegram
+tmux new -s backup
+cd ~/Telegram-channel-cloner
+./backup.sh
+
+The first run asks for your phone number (with country code), the Telegram
+login code, and your 2FA password if you have one. The session is saved in
+session/ and is not asked again.
+
+Then search for the source chat, and search for the backup chat.
+You can type a name, @username, a chat id like -100..., a t.me link, or saved
+for Saved Messages.
+
+Leave it running inside tmux. Detach with Ctrl-b then d. Reattach with:
+tmux attach -t backup
+
+Copy only new messages later
+----------------------------
+./backup.sh --resume
+
+That continues from progress.json and sends only messages newer than the last
+one copied. If you pick a different source, the old checkpoint is copied to
+checkpoints/<source id>.json first.
+
+If the run stops early, start ./backup.sh again and choose Resume.
+Failed messages are listed in failed_messages.json. Retry them with:
+./backup.sh --retry-failed
+
+Preview without sending anything:
+./backup.sh --dry-run
+
+Pace
+----
+The copy waits 0.8 to 2 seconds between messages, and rests 25 seconds after
+every 40 messages, so Telegram is less likely to flood-limit the account.
+Pinned messages are copied too.
+
+One progress.json tracks a single source. Back up each channel or group as its
+own run. Do not start a second copy in another terminal. The session file
+locks, and two copies will fail with "database is locked".
